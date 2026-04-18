@@ -1,0 +1,393 @@
+<!DOCTYPE html>  
+<html lang="zh-CN">  
+<head>  
+    <meta charset="UTF-8">  
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">  
+    <title>CHEN XI · 21 · 2005.04.17</title>  
+    <style>  
+        body, html {  
+            margin: 0;  
+            padding: 0;  
+            width: 100%;  
+            height: 100%;  
+            overflow: hidden;  
+            background-color: #0a0412;  
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;  
+            color: #ffffff;  
+            user-select: none;  
+            -webkit-user-select: none;  
+        }  
+  
+        #canvas {  
+            position: absolute;  
+            top: 0;  
+            left: 0;  
+            width: 100%;  
+            height: 100%;  
+            z-index: 1;  
+        }  
+  
+        #ui {  
+            position: absolute;  
+            width: 100%;  
+            height: 100%;  
+            top: 0;  
+            left: 0;  
+            display: flex;  
+            flex-direction: column;  
+            justify-content: space-between;  
+            padding: 40px;  
+            box-sizing: border-box;  
+            z-index: 10;  
+            pointer-events: none;  
+        }  
+  
+        .header {  
+            display: flex;  
+            justify-content: space-between;  
+            font-size: 14px;  
+            letter-spacing: 0.2em;  
+            opacity: 0.7;  
+        }  
+  
+        .center-text {  
+            position: absolute;  
+            top: 50%;  
+            left: 50%;  
+            transform: translate(-50%, -50%);  
+            text-align: center;  
+        }  
+  
+        .date {  
+            font-size: 16px;  
+            letter-spacing: 0.3em;  
+            color: #b38add;  
+            margin-bottom: 10px;  
+            opacity: 0.3 !important;  
+            animation: fadeInOut 6s infinite;  
+        }  
+  
+        .main-title {  
+            font-size: 38px;  
+            font-weight: 200;  
+            letter-spacing: 0.1em;  
+            background: linear-gradient(135deg, #fff 0%, #b38add 100%);  
+            -webkit-background-clip: text;  
+            -webkit-text-fill-color: transparent;  
+        }  
+  
+        /* 这里只加粗了 21 */  
+        .age {  
+            font-size: 120px;  
+            font-weight: 400;  
+            line-height: 1;  
+            margin-top: -10px;  
+            color: rgba(255, 255, 255, 0.15);  
+        }  
+  
+        @keyframes fadeInOut {  
+            0%, 100% { opacity: 0.2; }  
+            50% { opacity: 0.4; }  
+        }  
+  
+        /* 留言输入框 */  
+        #inputWrapper {  
+            position: fixed;  
+            bottom: 30px;  
+            left: 50%;  
+            transform: translateX(-50%);  
+            z-index: 999;  
+            width: 90%;  
+            max-width: 400px;  
+            display: flex;  
+            gap: 10px;  
+        }  
+  
+        #msgInput {  
+            flex: 1;  
+            padding: 12px 16px;  
+            border: 1px solid rgba(179,138,221,0.3);  
+            border-radius: 30px;  
+            background: rgba(10,4,18,0.8);  
+            color: #fff;  
+            outline: none;  
+            font-size: 14px;  
+            backdrop-filter: blur(10px);  
+        }  
+  
+        #sendBtn {  
+            padding: 12px 20px;  
+            border-radius: 30px;  
+            background: linear-gradient(135deg, #b38add, #8a2be2);  
+            color: #fff;  
+            border: none;  
+            font-size: 14px;  
+            cursor: pointer;  
+        }  
+    </style>  
+</head>  
+<body>  
+  
+<canvas id="canvas"></canvas>  
+  
+<div id="ui">  
+    <div class="header">  
+        <div>CHEN XI</div>  
+        <div>HAPPY BIRTHDAY</div>  
+    </div>  
+  
+    <div class="center-text">  
+        <div class="date">2005.04.17</div>  
+        <div class="main-title">陈 熹</div>  
+        <div class="age">21</div>  
+    </div>  
+  
+    <div class="header">  
+        <div>WAXING GIBBOUS</div>  
+        <div>FUTURE IS YOURS</div>  
+    </div>  
+</div>  
+  
+<!-- 留言框 -->  
+<div id="inputWrapper">  
+    <input type="text" id="msgInput" placeholder="写下对陈熹的祝福..." />  
+    <button id="sendBtn">发送</button>  
+</div>  
+  
+<script>  
+const canvas = document.getElementById('canvas');  
+const ctx = canvas.getContext('2d');  
+  
+let width, height;  
+let particles = [];  
+let fireworks = [];  
+let messages = [];  
+let mouse = { x: 0, y: 0, active: false };  
+  
+let tiltX = 0, tiltY = 0;  
+  
+const colors = [  
+    'rgba(138, 43, 226, 0.8)',  
+    'rgba(179, 138, 221, 0.6)',  
+    'rgba(255, 255, 255, 0.9)',  
+    'rgba(75, 0, 130, 0.4)'  
+];  
+  
+const config = {  
+    particleCount: 4000,  
+    moonRadius: 180,  
+    repulsionRadius: 120,  
+    returnSpeed: 0.05,  
+    friction: 0.95  
+};  
+  
+class Particle {  
+    constructor() {  
+        const theta = Math.random() * Math.PI * 2;  
+        const phi = Math.acos((Math.random() * 2) - 1);  
+  
+        this.baseX = config.moonRadius * Math.sin(phi) * Math.cos(theta);  
+        this.baseY = config.moonRadius * Math.sin(phi) * Math.sin(theta);  
+        this.z = config.moonRadius * Math.cos(phi);  
+  
+        let isVisible = false;  
+        if (this.baseX > 0) {  
+            isVisible = true;  
+        } else {  
+            const ellipseTerm = Math.sqrt(config.moonRadius * config.moonRadius - this.baseY * this.baseY) * 0.4;  
+            if (this.baseX > -ellipseTerm) isVisible = true;  
+        }  
+  
+        if (!isVisible) {  
+            const r = new Particle();  
+            Object.assign(this, r);  
+            return;  
+        }  
+  
+        this.x = width/2 + this.baseX + (Math.random()-0.5)*50;  
+        this.y = height/2 + this.baseY + (Math.random()-0.5)*50;  
+        this.vx = 0;  
+        this.vy = 0;  
+  
+        const sizeFactor = (this.z + config.moonRadius) / (config.moonRadius * 2);  
+        this.radius = Math.random() * 1.5 + sizeFactor * 1.5;  
+        this.color = colors[Math.floor(Math.random()*colors.length)];  
+        this.alpha = 0.2 + sizeFactor * 0.8;  
+    }  
+  
+    update() {  
+        const targetX = width/2 + this.baseX + tiltX * 80;  
+        const targetY = height/2 + this.baseY + tiltY * 80;  
+  
+        if (mouse.active) {  
+            const dx = this.x - mouse.x;  
+            const dy = this.y - mouse.y;  
+            const dist = Math.hypot(dx, dy);  
+            if (dist < config.repulsionRadius) {  
+                const f = (config.repulsionRadius - dist) / config.repulsionRadius;  
+                const a = Math.atan2(dy, dx);  
+                const push = f * 10 * (1 + this.z/config.moonRadius);  
+                this.vx += Math.cos(a) * push;  
+                this.vy += Math.sin(a) * push;  
+            }  
+        }  
+  
+        this.vx += (targetX - this.x) * config.returnSpeed;  
+        this.vy += (targetY - this.y) * config.returnSpeed;  
+        this.vx *= config.friction;  
+        this.vy *= config.friction;  
+        this.x += this.vx;  
+        this.y += this.vy;  
+        this.x += Math.sin(Date.now()*0.001 + this.baseX) * 0.2;  
+    }  
+  
+    draw() {  
+        ctx.save();  
+        ctx.globalAlpha = this.alpha;  
+        ctx.fillStyle = this.color;  
+        ctx.beginPath();  
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);  
+        ctx.fill();  
+        ctx.restore();  
+    }  
+}  
+  
+class Firework {  
+    constructor(x, y) {  
+        this.x = x;  
+        this.y = y;  
+        this.particles = [];  
+        for (let i=0;i<100;i++) {  
+            const a = Math.random()*Math.PI*2;  
+            const s = Math.random()*3+2;  
+            this.particles.push({  
+                x: this.x, y: this.y,  
+                vx: Math.cos(a)*s,  
+                vy: Math.sin(a)*s,  
+                life: 1,  
+                color: `hsl(${Math.random()*360},100%,70%)`  
+            });  
+        }  
+    }  
+    update() {  
+        this.particles.forEach(p=>{  
+            p.x += p.vx; p.y += p.vy;  
+            p.vy += 0.02; p.life -= 0.01;  
+        });  
+        this.particles = this.particles.filter(p=>p.life>0);  
+    }  
+    draw() {  
+        this.particles.forEach(p=>{  
+            ctx.save();  
+            ctx.globalAlpha = p.life;  
+            ctx.fillStyle = p.color;  
+            ctx.beginPath();  
+            ctx.arc(p.x,p.y,2,0,Math.PI*2);  
+            ctx.fill();  
+            ctx.restore();  
+        });  
+    }  
+}  
+  
+class Message {  
+    constructor(text) {  
+        this.text = text;  
+        this.x = Math.random()*width;  
+        this.y = height + 50;  
+        this.vy = -0.5 - Math.random()*0.5;  
+        this.alpha = 1;  
+        this.font = '14px sans-serif';  
+    }  
+    update() {  
+        this.y += this.vy;  
+        if (this.y < -50) this.alpha = 0;  
+    }  
+    draw() {  
+        ctx.save();  
+        ctx.globalAlpha = this.alpha;  
+        ctx.fillStyle = '#b38add';  
+        ctx.font = this.font;  
+        ctx.textAlign = 'center';  
+        ctx.fillText(this.text, this.x, this.y);  
+        ctx.restore();  
+    }  
+}  
+  
+function resize() {  
+    width = canvas.width = window.innerWidth;  
+    height = canvas.height = window.innerHeight;  
+    config.moonRadius = Math.min(width,height)*0.32;  
+    initParticles();  
+}  
+  
+function initParticles() {  
+    particles = [];  
+    for(let i=0;i<config.particleCount;i++) particles.push(new Particle());  
+}  
+  
+function animate() {  
+    requestAnimationFrame(animate);  
+    ctx.fillStyle = 'rgba(10,4,18,0.3)';  
+    ctx.fillRect(0,0,width,height);  
+  
+    particles.forEach(p=>{p.update();p.draw();});  
+    fireworks = fireworks.filter(f=>f.particles.length>0);  
+    fireworks.forEach(f=>{f.update();f.draw();});  
+    messages = messages.filter(m=>m.alpha>0);  
+    messages.forEach(m=>{m.update();m.draw();});  
+}  
+  
+window.addEventListener('mousemove',e=>{  
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true;  
+});  
+window.addEventListener('mouseleave',()=>{ mouse.active = false; });  
+  
+function launchFirework(x,y) {  
+    fireworks.push(new Firework(x,y));  
+}  
+window.addEventListener('click',e=>{ launchFirework(e.clientX,e.clientY); });  
+window.addEventListener('touchstart',e=>{  
+    const t = e.touches[0];  
+    launchFirework(t.clientX,t.clientY);  
+});  
+  
+if (window.DeviceOrientationEvent) {  
+    window.addEventListener('deviceorientation',e=>{  
+        tiltX = (e.gamma || 0)/30;  
+        tiltY = (e.beta || 0)/30;  
+    });  
+}  
+  
+// 留言 + 发送到邮箱  
+const msgInput = document.getElementById('msgInput');  
+const sendBtn = document.getElementById('sendBtn');  
+  
+function sendMsg() {  
+    const t = msgInput.value.trim();  
+    if (!t) return;  
+  
+    messages.push(new Message(t));  
+    msgInput.value = '';  
+  
+    fetch("https://makecake.top/api/send-email", {  
+        method: "POST",  
+        headers: { "Content-Type": "application/json" },  
+        body: JSON.stringify({  
+            to: "1772887612@qq.com",  
+            subject: "💌 来自朋友的生日祝福",  
+            text: `祝福内容：${t}\n来自你的生日网页 CHEN XI · 21`  
+        })  
+    }).catch(err=>{});  
+}  
+  
+sendBtn.addEventListener('click',sendMsg);  
+msgInput.addEventListener('keydown',e=>{  
+    if(e.key==='Enter') sendMsg();  
+});  
+  
+window.addEventListener('resize',resize);  
+resize();  
+animate();  
+</script>  
+</body>  
+</html>  
